@@ -254,7 +254,8 @@ when isMainModule:
               "type": "action_error",
               "event": eventId,
               "error": error.msg,
-              "raw_response": rawBody
+              "raw_response": rawBody,
+              "model": transport.model
             })
         of "final":
           if payload.hasKey("scores"):

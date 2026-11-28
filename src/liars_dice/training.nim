@@ -19,13 +19,25 @@ proc recordAppliedDecision*(trajectory: DecisionTrajectory, before, after: Sim,
   var selected = none(string)
   let forcedRule = fallbackReason.len > 0
   if not forcedRule and attempts.len == 0:
-    let origin = if deliberateTeacher: aoTeacher else: aoUnknown
+    let externalModel = not deliberateTeacher and proposed.policy.len > 0
+    let origin =
+      if deliberateTeacher: aoTeacher
+      elif externalModel: aoModel
+      else: aoUnknown
+    let policyName =
+      if deliberateTeacher or externalModel: proposed.policy
+      else: "external-liars-dice"
     var evidence = newDecisionAttempt("event-" & $before.events.len & "-applied",
-      if deliberateTeacher: proposed.policy else: "external-liars-dice", origin)
+      policyName, origin)
     if deliberateTeacher:
       evidence.prompt = %*[{"role": "system", "content": systemPrompt(before, seat)},
         {"role": "user", "content": userPrompt(before, seat, operatorPrompt)}]
       evidence.response = %($before.decisionAction(proposed))
+    elif externalModel:
+      evidence.model = some(proposed.policy)
+      evidence.prompt = %*[{"role": "system", "content": systemPrompt(before, seat)},
+        {"role": "user", "content": userPrompt(before, seat, operatorPrompt)}]
+      evidence.response = %proposed.submittedResponse
     else:
       evidence.response = %proposed.submittedResponse
     evidence.parsedAction = before.decisionAction(proposed)
@@ -57,8 +69,14 @@ proc recordFailedDecision*(trajectory: DecisionTrajectory, before: Sim,
     "prompt_template": promptMetadata(before.config, system, user)}
   var attempts = proposed.nativeAttempts
   if attempts.len == 0 and proposed.submittedResponse.len > 0:
+    let externalModel = proposed.policy.len > 0
     var evidence = newDecisionAttempt("event-" & $before.events.len & "-rejected",
-      "external-liars-dice", aoUnknown)
+      if externalModel: proposed.policy else: "external-liars-dice",
+      if externalModel: aoModel else: aoUnknown)
+    if externalModel:
+      evidence.model = some(proposed.policy)
+      evidence.prompt = %*[{"role": "system", "content": systemPrompt(before, seat)},
+        {"role": "user", "content": userPrompt(before, seat, operatorPrompt)}]
     evidence.response = %proposed.submittedResponse
     evidence.rejectionReason = some(proposed.failureReason)
     attempts.add(evidence)

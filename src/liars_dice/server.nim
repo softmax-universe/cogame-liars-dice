@@ -58,6 +58,7 @@ type
     hasPendingAction: bool
     pendingFailure: string
     pendingSubmitted: string
+    pendingModel: string
     hasPendingFailure: bool
     playerSockets: Table[int, WebSocket]
     socketSlots: Table[WebSocket, int]
@@ -484,6 +485,7 @@ proc runGame(runtimeConfig: RuntimeConfig) {.gcsafe.} =
           state.hasPendingFailure = false
           state.pendingFailure = ""
           state.pendingSubmitted = ""
+          state.pendingModel = ""
           state.playerSockets[turn.seat].send($ %*{
             "type": "observation", "event": state.awaitingEvent, "max_tokens": config.maxOutputTokens,
             "observation": state.sim.decisionObservation(turn.seat, seatPrompt)})
@@ -509,6 +511,8 @@ proc runGame(runtimeConfig: RuntimeConfig) {.gcsafe.} =
             decision.failed = true
             decision.failureReason = state.pendingFailure
             decision.submittedResponse = state.pendingSubmitted
+            if state.pendingModel.len > 0:
+              decision.policy = state.pendingModel
           else:
             decision.failed = true
             decision.failureReason = "external player action timeout"
@@ -704,6 +708,11 @@ proc websocketHandler(
                      $payload["raw_response"])
                 else:
                   ""
+              state.pendingModel =
+                if payload.hasKey("model") and payload["model"].kind == JString:
+                  payload["model"].getStr()
+                else:
+                  ""
               state.hasPendingFailure = true
           return
         if payload{"type"}.getStr() == "action":
@@ -736,6 +745,11 @@ proc websocketHandler(
               except CatchableError as error:
                 state.pendingFailure = error.msg
                 state.pendingSubmitted = rawSubmitted
+                state.pendingModel =
+                  if payload.hasKey("model") and payload["model"].kind == JString:
+                    payload["model"].getStr()
+                  else:
+                    ""
                 state.hasPendingFailure = true
           return
         if payload{"type"}.getStr() == "prompt":

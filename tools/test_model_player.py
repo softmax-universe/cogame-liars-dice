@@ -198,10 +198,12 @@ def run_case(game_bin: str, player_bin: str, case_name: str, root: Path, revisio
         assert traj_events[-1]["participant_outcomes"] == {}, f"{case_name}: expected empty participant_outcomes"
         if case_name in ("invalid", "refusal"):
             assert len(calls) == 1, f"{case_name}: expected exactly 1 HTTP call (no retries), got {len(calls)}"
-            # Raw response must be preserved in trajectory attempts.
+            # Raw response and model provenance must be preserved in trajectory attempts.
             failed_decision = traj_events[-2]
             assert failed_decision["attempts"], f"{case_name}: expected preserved attempt evidence"
             assert failed_decision["attempts"][0]["response"], f"{case_name}: expected preserved raw response"
+            assert failed_decision["attempts"][0]["origin"] == "model", f"{case_name}: expected model origin, got {failed_decision['attempts'][0]}"
+            assert failed_decision["attempts"][0]["model"] == "anthropic/claude-haiku-4.5", f"{case_name}: expected model name, got {failed_decision['attempts'][0]}"
     else:
         assert game_rc == 0, f"{case_name}: game exited {game_rc}\n{game_log.read_text()}"
         assert all(rc == 0 for rc in player_rcs), f"{case_name}: player exits {player_rcs}"
@@ -211,6 +213,14 @@ def run_case(game_bin: str, player_bin: str, case_name: str, root: Path, revisio
         assert len(calls) >= 1, f"{case_name}: expected >= 1 HTTP call from model seat, got 0"
         assert all(c["model"] == "anthropic/claude-haiku-4.5" for c in calls), f"unexpected models: {calls}"
         assert traj_events[-1]["status"] == "completed", f"{case_name}: trajectory did not complete"
+        seat0_decisions = [e for e in traj_events if e.get("event_type") == "decision" and str(e.get("seat")) == "0"]
+        assert len(seat0_decisions) == len(calls), f"{case_name}: expected {len(calls)} seat-0 decisions, got {len(seat0_decisions)}"
+        for dec in seat0_decisions:
+            assert dec["action_status"] == "accepted", f"{case_name}: unexpected status {dec['action_status']}"
+            assert dec["selected_attempt_id"] is not None, f"{case_name}: missing selected_attempt_id"
+            selected = next(a for a in dec["attempts"] if a["attempt_id"] == dec["selected_attempt_id"])
+            assert selected["origin"] == "model", f"{case_name}: expected origin='model', got {selected}"
+            assert selected["model"] == "anthropic/claude-haiku-4.5", f"{case_name}: expected model='anthropic/claude-haiku-4.5', got {selected}"
 
     return {
         "case": case_name,
