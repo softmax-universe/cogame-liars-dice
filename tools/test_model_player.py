@@ -211,6 +211,13 @@ def run_case(game_bin: str, player_bin: str, case_name: str, root: Path, revisio
         assert len(calls) >= 1, f"{case_name}: expected >= 1 HTTP call from model seat, got 0"
         assert all(c["model"] == "anthropic/claude-haiku-4.5" for c in calls), f"unexpected models: {calls}"
         assert traj_events[-1]["status"] == "completed", f"{case_name}: trajectory did not complete"
+        turns = [d for d in traj_events if d.get("seat") == "0" and d.get("selected_attempt_id")]
+        assert len(turns) == len(calls)
+        for turn in turns:
+            attempt = next(a for a in turn["attempts"] if a["attempt_id"] == turn["selected_attempt_id"])
+            assert attempt["origin"] == "model"
+            assert attempt["model"] == json.loads(attempt["raw_response"])["model"]
+            assert attempt["accepted"] and attempt["parsed_action"] == turn["executed_action"]
 
     return {
         "case": case_name,

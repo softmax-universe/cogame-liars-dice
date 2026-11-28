@@ -246,9 +246,13 @@ suite "the LLM path":
     for wrapped in ["Here is my move:\n```json\n{\"action\":\"challenge\"}\n```",
                     "```json {\"action\":\"challenge\"}```\nDone."]:
       check parseReply(sim, extractJsonObject(wrapped)).action == aChallenge
-    ## An unmarked object embedded in prose or two competing moves are ambiguous.
+    ## A model can correct a draft. Only the last complete block supplies the move.
+    let corrected = extractJsonObject("```json\n{\"action\":\"bid\",\"quantity\":1,\"face\":6}\n```\n" &
+      "Let me correct that.\n```json\n{\"action\":\"challenge\"}\n```")
+    check parseReply(sim, corrected).action == aChallenge
+    ## An unmarked object in prose or an unfinished final block is ambiguous.
     for ambiguous in ["Here is my move: {\"action\":\"challenge\"}",
-                      "```json\n{\"action\":\"challenge\"}\n```\n```json\n{\"action\":\"bid\",\"quantity\":1,\"face\":1}\n```"]:
+                      "```json\n{\"action\":\"challenge\"}\n```\n```json\n{\"action\":"]:
       expect LiarsDiceError:
         discard extractJsonObject(ambiguous)
     ## Obsolete aliases and case-folded actions are rejected.
