@@ -4,6 +4,7 @@ import crunchy
 import sim
 
 const PromptBankVersion* = "liars-dice-rules-v1"
+const FinalMoveFormat* = "Return a JSON action. If you revise a move, put your final move in the last JSON code block."
 const Templates = [
   staticRead("prompts/plain.txt"),
   staticRead("prompts/numbered.txt"),
@@ -32,7 +33,7 @@ proc renderVariantPrompt*(sim: Sim, seat: int): string =
     else: ""
   result = Templates[ord(sim.config.selectedPromptVariant) - 1] %
     [sim.names[seat], $(sim.seats() - 1), deal, bid, talk]
-  result.add("\nReply with one JSON action.")
+  result.add("\n" & FinalMoveFormat)
 
 proc promptMetadata*(config: GameConfig, system, user: string): JsonNode =
   %*{"bank": PromptBankVersion, "variant": $config.selectedPromptVariant,

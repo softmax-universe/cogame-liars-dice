@@ -336,7 +336,7 @@ proc systemPrompt*(sim: Sim, seat: int): string =
       $MaxSayLen & " characters) to any\n  action. Everyone sees it. It is " &
       "cheap talk: nothing you say binds you, and\n  nothing anyone else " &
       "says binds them.\n")
-  result.add("- You may include private notes for your next turn.\nReply with one JSON action.")
+  result.add("- You may include private notes for your next turn.\n" & FinalMoveFormat)
 
 proc tableLine(sim: Sim): string =
   ## Every seat in turn order for this deal, opener first.
@@ -467,25 +467,25 @@ proc userPrompt*(sim: Sim, seat: int, prompt: string): string =
 
 # ---- Anthropic / Bedrock transport ------------------------------------------
 
-proc unwrapSingleMarkdownFence(text: string): string =
-  ## A single fenced answer unambiguously identifies the action among commentary.
+proc unwrapFinalMarkdownFence(text: string): string =
+  ## The last fenced block is the submitted move, including after a correction.
   let trimmed = text.strip()
-  if trimmed.startsWith("{"):
+  if trimmed.startsWith("{") and trimmed.endsWith("}"):
     return trimmed
   let parts = trimmed.split("```")
-  if parts.len != 3 or '{' in parts[0] or '{' in parts[2]:
+  if parts.len < 3 or parts.len mod 2 == 0 or '{' in parts[^1]:
     return trimmed
-  let body = parts[1].strip()
+  let body = parts[^2].strip()
   if body.toLowerAscii().startsWith("json"):
     return body[4 .. ^1].strip()
   body
 
 proc extractJsonObject*(text: string): JsonNode =
-  ## Accept a standalone action object or one explicitly fenced action.
-  let trimmed = unwrapSingleMarkdownFence(text)
+  ## Accept a standalone action object or the final explicitly fenced move.
+  let trimmed = unwrapFinalMarkdownFence(text)
   if not (trimmed.startsWith("{") and trimmed.endsWith("}")):
     ## Quote the head of the reply so logs show WHAT the model sent
-    ## instead of JSON (prose, multiple fences, a refusal, a cut-off analysis...).
+    ## instead of JSON (prose, a refusal, an incomplete final move...).
     let head = clipText(text.strip(), 160)
     raise newException(LiarsDiceError, "reply must be a single JSON object: " &
       head.replace("\n", " "))

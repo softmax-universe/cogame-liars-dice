@@ -15,19 +15,24 @@ proc recordAppliedDecision*(trajectory: DecisionTrajectory, before, after: Sim,
       applied = before.decisionAction(actual)
       break
   doAssert applied.kind == JObject, "engine emitted no applied decision event"
+  let system = systemPrompt(before, seat)
+  let user = userPrompt(before, seat, operatorPrompt)
   var attempts = proposed.nativeAttempts
   var selected = none(string)
   let forcedRule = fallbackReason.len > 0
   if not forcedRule and attempts.len == 0:
-    let origin = if deliberateTeacher: aoTeacher else: aoUnknown
+    let origin = if deliberateTeacher: aoTeacher elif proposed.policy.len > 0: aoModel else: aoUnknown
     var evidence = newDecisionAttempt("event-" & $before.events.len & "-applied",
-      if deliberateTeacher: proposed.policy else: "external-liars-dice", origin)
+      if proposed.policy.len > 0: proposed.policy else: "external-liars-dice", origin)
+    if origin in {aoModel, aoTeacher}:
+      evidence.prompt = %*[{"role": "system", "content": system}, {"role": "user", "content": user}]
     if deliberateTeacher:
-      evidence.prompt = %*[{"role": "system", "content": systemPrompt(before, seat)},
-        {"role": "user", "content": userPrompt(before, seat, operatorPrompt)}]
       evidence.response = %($before.decisionAction(proposed))
     else:
       evidence.response = %proposed.submittedResponse
+    if origin == aoModel:
+      evidence.model = some(proposed.policy)
+      evidence.rawResponse = evidence.response
     evidence.parsedAction = before.decisionAction(proposed)
     evidence.accepted = true
     attempts.add(evidence)
@@ -38,8 +43,6 @@ proc recordAppliedDecision*(trajectory: DecisionTrajectory, before, after: Sim,
         attempts[index].rejectionReason = some(fallbackReason)
       else:
         selected = some(attempts[index].attemptId)
-  let system = systemPrompt(before, seat)
-  let user = userPrompt(before, seat, operatorPrompt)
   let observation = %*{"seat": seat, "system": system, "user": user,
     "prompt_template": promptMetadata(before.config, system, user)}
   trajectory.recordDecision("event-" & $before.events.len, $seat,

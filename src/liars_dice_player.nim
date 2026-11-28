@@ -11,8 +11,8 @@
 ##    `PLAYER_PROMPT` (or the default strategy), receives each seat observation,
 ##    makes one direct HTTP chat-completions call to the container's configured
 ##    LLM endpoint for `COWORLD_LLM_MODEL`, parses the canonical JSON object
-##    (accepting a single Markdown presentation fence without inventing
-##    actions), and submits the action with preserved raw response evidence.
+##    (using the final code block for fenced moves), and submits the action
+##    with preserved raw response evidence.
 ##    Errors, refusals, missing endpoints, or invalid replies report an explicit
 ##    `action_error` without retrying, falling back to another model, or
 ##    fabricating a scripted move.
@@ -147,7 +147,7 @@ proc callModelOnce(curl: Curly, transport: ModelTransport, slot, maxTokens: int,
   let parsed = parseJson(response.body)
   if parsed.kind != JObject:
     raise newException(ValueError, "llm response is not a JSON object")
-  result.servedModel = parsed{"model"}.getStr(transport.model)
+  result.servedModel = parsed{"model"}.getStr()
   let choices = parsed{"choices"}
   if choices.isNil or choices.kind != JArray or choices.len == 0:
     raise newException(ValueError, "llm response missing choices")

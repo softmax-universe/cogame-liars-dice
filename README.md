@@ -32,6 +32,11 @@ scripted baselines; model or external policy failures terminate the episode as a
 policy failure without fabricating a substitute move or publishing participant
 scores.
 
+The model submits a JSON move. When it revises a draft in Markdown, the last
+complete code block contains its move. The engine validates that move against
+the standing bid. Private decision evidence records the model identity returned
+by the endpoint alongside the response and the action applied by the engine.
+
 Seats play under **anonymous cog names** (Sprocket, Gizmo, …) in a seeded
 random seating order: policy display names never reach a prompt, so nobody can
 meta-game "that seat is the champion", and no pair of policies sits in the same
