@@ -39,7 +39,7 @@ picture you can cash in: claim a face you do NOT hold early in the episode, then
 bid honestly on it later. Keep in your notes, per opponent, how often their bids
 turned out false and whether their talk matched their hands.
 """
-  DefaultLlmModel = "anthropic/claude-haiku-4.5"
+  DefaultLlmModel = "anthropic/claude-haiku-5.5"
   DefaultTimeoutSeconds = 30
   OpenRouterCompletionsUrl = "https://openrouter.ai/api/v1/chat/completions"
 
@@ -49,9 +49,15 @@ type
     authHeader: string
     model: string
     timeoutSeconds: int
-    temperature: float
+    temperature: Option[float]
+      ## Sent only when COWORLD_LLM_TEMPERATURE is set. The hosted sidecar
+      ## forces provider.require_parameters, and models such as Claude Haiku
+      ## 5.5 accept no temperature, so a default value would fail every call.
+    disableReasoning: bool
+      ## Sends OpenRouter's `reasoning: {enabled: false}` on the hosted
+      ## sidecar and OpenRouter routes, so reasoning models answer directly.
 
-proc resolveCompletionUrl(): tuple[url, authHeader: string] =
+proc resolveCompletionUrl(): tuple[url, authHeader: string, openRouter: bool] =
   let coworldEndpoint = getEnv("COWORLD_LLM_ENDPOINT").strip()
   let openaiBase = getEnv("OPENAI_BASE_URL").strip()
   let openaiKey = getEnv("OPENAI_API_KEY").strip()
@@ -66,25 +72,28 @@ proc resolveCompletionUrl(): tuple[url, authHeader: string] =
       if openaiKey.len > 0: openaiKey
       elif openrouterKey.len > 0: openrouterKey
       else: ""
-    return (url, if key.len > 0: "Bearer " & key else: "")
+    return (url, if key.len > 0: "Bearer " & key else: "", true)
   if openaiBase.len > 0:
     let base = openaiBase.strip(chars = {'/'}, leading = false)
     let url =
       if base.endsWith("/chat/completions"): base
       else: base & "/chat/completions"
-    return (url, if openaiKey.len > 0: "Bearer " & openaiKey else: "")
+    return (url, if openaiKey.len > 0: "Bearer " & openaiKey else: "", false)
   if openrouterKey.len > 0:
-    return (OpenRouterCompletionsUrl, "Bearer " & openrouterKey)
-  ("", "")
+    return (OpenRouterCompletionsUrl, "Bearer " & openrouterKey, true)
+  ("", "", false)
 
 proc loadModelTransport(): ModelTransport =
-  let (url, authHeader) = resolveCompletionUrl()
+  let (url, authHeader, openRouter) = resolveCompletionUrl()
   let model = getEnv("COWORLD_LLM_MODEL").strip()
-  let tempText = getEnv("COWORLD_LLM_TEMPERATURE", "1").strip()
-  let temp = parseFloat(tempText)
-  if temp < 0 or temp > 1 or classify(temp) in {fcNan, fcInf, fcNegInf}:
-    raise newException(ValueError,
-      "COWORLD_LLM_TEMPERATURE must be finite and between zero and one")
+  let tempText = getEnv("COWORLD_LLM_TEMPERATURE").strip()
+  var temp = none(float)
+  if tempText.len > 0:
+    let value = parseFloat(tempText)
+    if value < 0 or value > 1 or classify(value) in {fcNan, fcInf, fcNegInf}:
+      raise newException(ValueError,
+        "COWORLD_LLM_TEMPERATURE must be finite and between zero and one")
+    temp = some(value)
   let timeoutSec =
     try: parseInt(getEnv("COWORLD_LLM_TIMEOUT_SECONDS", $DefaultTimeoutSeconds).strip())
     except ValueError: DefaultTimeoutSeconds
@@ -93,7 +102,8 @@ proc loadModelTransport(): ModelTransport =
     authHeader: authHeader,
     model: if model.len > 0: model else: DefaultLlmModel,
     timeoutSeconds: max(5, timeoutSec),
-    temperature: temp
+    temperature: temp,
+    disableReasoning: openRouter
   )
 
 proc extractMessageText(choice: JsonNode): string =
@@ -115,20 +125,27 @@ proc extractMessageText(choice: JsonNode): string =
     return
   raise newException(ValueError, "unsupported chat completion content type")
 
-proc callModelOnce(curl: Curly, transport: ModelTransport, slot, maxTokens: int,
-    systemPrompt, userPrompt: string,
-    rawBody: var string): tuple[action: JsonNode, servedModel: string] =
-  if transport.url.len == 0:
-    raise newException(ValueError, "no LLM endpoint or credentials configured")
-  let body = %*{
+proc chatRequestBody(transport: ModelTransport, maxTokens: int,
+    systemPrompt, userPrompt: string): JsonNode =
+  result = %*{
     "model": transport.model,
     "messages": [
       {"role": "system", "content": systemPrompt},
       {"role": "user", "content": userPrompt}
     ],
-    "max_tokens": maxTokens,
-    "temperature": transport.temperature
+    "max_tokens": maxTokens
   }
+  if transport.temperature.isSome:
+    result["temperature"] = %transport.temperature.get()
+  if transport.disableReasoning:
+    result["reasoning"] = %*{"enabled": false}
+
+proc callModelOnce(curl: Curly, transport: ModelTransport, slot, maxTokens: int,
+    systemPrompt, userPrompt: string,
+    rawBody: var string): tuple[action: JsonNode, servedModel: string] =
+  if transport.url.len == 0:
+    raise newException(ValueError, "no LLM endpoint or credentials configured")
+  let body = chatRequestBody(transport, maxTokens, systemPrompt, userPrompt)
   var headers: HttpHeaders
   headers["content-type"] = "application/json"
   headers["accept"] = "application/json"
@@ -161,7 +178,7 @@ proc callModelOnce(curl: Curly, transport: ModelTransport, slot, maxTokens: int,
     raise newException(ValueError, "invalid model action (finish_reason=" &
       choice{"finish_reason"}.getStr("unknown") & "): " & error.msg)
 
-when isMainModule:
+when isMainModule and not declared(LiarsDicePlayerUnderTest):
   let url = getEnv("COWORLD_PLAYER_WS_URL")
   if url.len == 0:
     quit("COWORLD_PLAYER_WS_URL is not set", 1)

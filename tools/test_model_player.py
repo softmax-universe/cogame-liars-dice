@@ -2,7 +2,7 @@
 """Verify the canonical `/bin/liars-dice-player` model path and failure modes.
 
 Tests:
-1. `valid`: 1 model seat (`COWORLD_LLM_ENABLED=true`, `COWORLD_LLM_MODEL=anthropic/claude-haiku-4.5`)
+1. `valid`: 1 model seat (`COWORLD_LLM_ENABLED=true`, `COWORLD_LLM_MODEL=anthropic/claude-haiku-5.5`)
    routed to a local OpenAI-compatible HTTP endpoint + 3 explicit baselines (`bayes`, `pressure`, `bayes`).
    Verifies real HTTP calls, exit 0 for game and all players, valid `results.json` and `replay.json`.
 2. `fenced`: Same seat mix, with the model replying inside a single ```json ... ``` Markdown fence.
@@ -147,7 +147,7 @@ def run_case(game_bin: str, player_bin: str, case_name: str, root: Path, revisio
         seat_envs = [
             {
                 "COWORLD_LLM_ENABLED": "true",
-                "COWORLD_LLM_MODEL": "anthropic/claude-haiku-4.5",
+                "COWORLD_LLM_MODEL": "anthropic/claude-haiku-5.5",
                 "COWORLD_LLM_TEMPERATURE": "0",
                 **({"COWORLD_LLM_ENDPOINT": mock_url} if mock_url else {}),
             },
@@ -209,7 +209,7 @@ def run_case(game_bin: str, player_bin: str, case_name: str, root: Path, revisio
         assert (folder / "replay.json").exists(), f"{case_name}: replay.json missing"
         assert not (folder / "player_failure.json").exists(), f"{case_name}: unexpected player_failure.json"
         assert len(calls) >= 1, f"{case_name}: expected >= 1 HTTP call from model seat, got 0"
-        assert all(c["model"] == "anthropic/claude-haiku-4.5" for c in calls), f"unexpected models: {calls}"
+        assert all(c["model"] == "anthropic/claude-haiku-5.5" for c in calls), f"unexpected models: {calls}"
         assert traj_events[-1]["status"] == "completed", f"{case_name}: trajectory did not complete"
         turns = [d for d in traj_events if d.get("seat") == "0" and d.get("selected_attempt_id")]
         assert len(turns) == len(calls)
