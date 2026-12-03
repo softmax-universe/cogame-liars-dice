@@ -23,7 +23,7 @@ revealed deals, standings, and its private notes. The game validates each
 submitted action and owns the rules, score, and replay. The manifest publishes
 an ordinary selectable model policy (`liars-dice-model`, running
 `/bin/liars-dice-player` with `COWORLD_LLM_ENABLED=true` and
-`COWORLD_LLM_MODEL=anthropic/claude-haiku-4.5` routed to the learner container)
+`COWORLD_LLM_MODEL=anthropic/claude-haiku-5.5` routed to the learner container)
 plus two explicit scripted baselines (`liars-dice-bayes` with
 `PLAYER_SCRIPTED=bayes` and `liars-dice-pressure` with
 `PLAYER_SCRIPTED=pressure`). This is a sequential turn game: only the acting
@@ -205,7 +205,7 @@ sidecar enabled:
 ```bash
 uv run coworld upload-policy <liars-dice image> --name my-liars-dice \
   --run /bin/liars-dice-player \
-  --use-llm --llm-model anthropic/claude-haiku-4.5 \
+  --use-llm --llm-model anthropic/claude-haiku-5.5 \
   --secret-env PLAYER_PROMPT="Your Liar's Dice strategy here."
 ```
 
