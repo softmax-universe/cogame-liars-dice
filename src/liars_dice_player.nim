@@ -135,6 +135,12 @@ proc chatRequestBody(transport: ModelTransport, maxTokens: int,
     ],
     "max_tokens": maxTokens
   }
+  if transport.model == "anthropic/claude-haiku-5.5":
+    result["response_format"] = %*{"type": "json_schema", "json_schema": {"name": "dice_move",
+      "schema": {"type": "object", "additionalProperties": false, "required": ["action"],
+        "properties": {"action": {"type": "string", "enum": ["bid", "challenge"]},
+          "quantity": {"type": "integer"}, "face": {"type": "integer"},
+          "say": {"type": "string"}, "notes": {"type": "string"}}}}}
   if transport.temperature.isSome:
     result["temperature"] = %transport.temperature.get()
   if transport.disableReasoning:
